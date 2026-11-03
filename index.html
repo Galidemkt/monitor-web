@@ -79,7 +79,11 @@
   .novedades summary::-webkit-details-marker{display:none}
   .novedades summary::before{content:"▸";color:var(--naranja);transition:transform .15s}
   .novedades[open] summary::before{transform:rotate(90deg)}
-  .novedades summary .sub{font-weight:400}
+  .novedades summary:hover{background:#FDFBF8}
+  .novedades .cuenta{background:var(--naranja);color:var(--blanco);font-size:12px;font-weight:600;border-radius:10px;padding:1px 8px}
+  .novedades .abrir{margin-left:auto;font-size:13px;font-weight:500;color:var(--gris);text-decoration:underline;text-decoration-color:var(--naranja);text-underline-offset:3px}
+  .novedades .abrir::after{content:"Ver"}
+  .novedades[open] .abrir::after{content:"Ocultar"}
   .notas{display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:12px;padding:0 16px 16px}
   .nota{border:1px solid var(--linea);border-left:3px solid var(--turquesa);padding:10px 12px;background:#FDFBF8}
   .nota.t-evento{border-left-color:var(--naranja)} .nota.t-vendedor{border-left-color:var(--rosa)}
@@ -228,9 +232,9 @@
     </div>
     <nav id="nav">
       <button type="button" data-tab="infractores">Infractores actuales</button>
-      <button type="button" data-tab="publicaciones" data-roles="admin,editor,lectura">Publicaciones</button>
-      <button type="button" data-tab="graficos" data-roles="admin,editor,lectura">Gráficos</button>
-      <button type="button" data-tab="precios" data-roles="admin,editor,lectura">Precios mínimos</button>
+      <button type="button" data-tab="publicaciones" data-roles="admin,editor,lectura,invitado">Publicaciones</button>
+      <button type="button" data-tab="graficos" data-roles="admin,editor,lectura,invitado">Gráficos</button>
+      <button type="button" data-tab="precios" data-roles="admin,editor,lectura,invitado">Precios mínimos</button>
       <button type="button" data-tab="links" data-roles="admin">Links e ingresos</button>
     </nav>
   </header>
@@ -349,13 +353,15 @@
 
     <!-- Links e ingresos -->
     <section id="tab-links" hidden>
-      <div class="barra"><h2>Links para vendedores</h2>
+      <div class="barra"><h2>Links de acceso</h2>
         <button type="button" class="btn sec" data-refrescar>Actualizar</button></div>
       <div class="panel p-nar" style="margin-bottom:16px">
         <form id="form-link" style="display:flex;gap:12px;align-items:flex-end;flex-wrap:wrap">
-          <div style="flex:1 1 260px"><label for="link-nombre" style="margin-top:0">Nombre del vendedor</label>
+          <div style="flex:0 1 230px"><label for="link-tipo" style="margin-top:0">Tipo de acceso</label>
+            <select id="link-tipo"><option value="vendedor" selected>Vendedor · solo infractores</option><option value="invitado">Invitado · todo, sin editar</option></select></div>
+          <div style="flex:1 1 240px"><label for="link-nombre" style="margin-top:0" id="link-nombre-label">Nombre del vendedor</label>
             <input type="text" id="link-nombre" maxlength="80" required placeholder="Así aparece en la marca de agua"></div>
-          <div style="flex:0 1 160px"><label for="link-horas" style="margin-top:0">Vence en</label>
+          <div style="flex:0 1 140px"><label for="link-horas" style="margin-top:0">Vence en</label>
             <select id="link-horas"><option value="24" selected>1 día</option><option value="48">2 días</option><option value="168">7 días</option></select></div>
           <button class="btn" type="submit" id="btn-generar">Generar link</button>
         </form>
@@ -363,7 +369,7 @@
       </div>
       <div class="tabla-wrap" style="margin-bottom:28px">
         <table id="tabla-links" class="fichas">
-          <thead><tr><th>Vendedor</th><th>Generado por</th><th>Creado</th><th>Vence</th><th>Estado</th><th>Último uso</th><th class="num">Ingresos</th><th></th></tr></thead>
+          <thead><tr><th>Nombre</th><th>Tipo</th><th>Generado por</th><th>Creado</th><th>Vence</th><th>Estado</th><th>Último uso</th><th class="num">Ingresos</th><th></th></tr></thead>
           <tbody></tbody>
         </table>
       </div>
@@ -394,8 +400,9 @@ const SUPABASE_KEY = 'sb_publishable_Q93GwQ6Chz6WDfU700G7IA_rGi2D2nZ';
 const TZ = 'America/Argentina/Buenos_Aires';
 const C = { naranja:'#F07A1F', negro:'#1B1B1B', turquesa:'#00ACBB', rosa:'#DC5572', gris:'#9A9A9A' };
 
-// Funciones que acepta un link de vendedor (solo la pestaña de infractores)
-const FN_TOKEN = new Set(['web_entrar','web_infractores']);
+// Funciones de lectura que aceptan un link (la base decide qué puede ver cada tipo de link)
+const FN_TOKEN = new Set(['web_entrar','web_infractores','web_publicaciones','web_casos_semana','web_vendedores_ranking',
+  'web_tiempos_correccion','web_historial_precio','web_precios_minimos','web_novedades']);
 
 // El link de vendedor viaja en el fragmento (#v=...), que el navegador no envía a ningún servidor
 const TOKEN = new URLSearchParams(location.hash.slice(1)).get('v');
@@ -407,6 +414,8 @@ const sb = TOKEN
 const state = { rol:null, nombre:null, venceAt:null, tab:null, cache:{}, charts:{}, perdido:false, nov:[],
   orden:{ inf:{k:'detectada_at',d:1}, pub:{k:'debajo_del_minimo',d:-1}, pre:{k:'sku',d:1} } };
 const esVendedor = () => state.rol === 'vendedor';
+const esInvitado = () => state.rol === 'invitado';
+const esLink = () => esVendedor() || esInvitado();
 const puedeEditar = () => ['admin','editor'].includes(state.rol);
 
 // ================= Utilidades =================
@@ -531,11 +540,13 @@ function mostrarApp(){
     const roles = b.dataset.roles;
     b.hidden = roles ? !roles.split(',').includes(state.rol) : false;
   });
-  if (esVendedor()){
+  if (esLink()){
     const p = partes(state.venceAt);
-    $('#usuario-nombre').textContent = `Acceso de ${state.nombre} · válido hasta el ${p.d}/${p.m} a las ${p.h}`;
+    $('#usuario-nombre').textContent = `${esInvitado() ? 'Acceso de invitado' : 'Acceso'}: ${state.nombre} · válido hasta el ${p.d}/${p.m} a las ${p.h}`;
     $('#btn-clave').hidden = true; $('#btn-salir').hidden = true;
     activarModoVendedor();
+    if (esInvitado() && !$('#aviso-demo')) $('main').insertAdjacentHTML('afterbegin',
+      '<div class="alerta" id="aviso-demo" style="margin:0 0 18px">Vista de demostración: los vendedores aparecen con un nombre genérico y no se muestran los links a las publicaciones.</div>');
     setInterval(() => { if (Date.now() > new Date(state.venceAt).getTime()) accesoPerdido(); }, 60000);
   } else {
     $('#usuario-nombre').innerHTML = `<span class="rol"></span>${esc(state.nombre || '')}`;
@@ -630,10 +641,8 @@ function renderNovedades(){
   const cont = $('#novedades');
   if (esVendedor()){ cont.innerHTML = ''; return; }
   const notas = state.nov;
-  let abierto = true;
-  try { abierto = localStorage.getItem('rubicat-novedades') !== 'cerrado'; } catch {}
-  cont.innerHTML = `<details class="novedades" ${abierto ? 'open' : ''}>
-    <summary>Novedades y observaciones <span class="sub">${notas.length ? `${notas.length} activa${notas.length === 1 ? '' : 's'}` : 'ninguna'} · solo para usuarios</span></summary>
+  cont.innerHTML = `<details class="novedades">
+    <summary>Novedades y observaciones${notas.length ? ` <span class="cuenta">${notas.length}</span>` : ''}<span class="abrir"></span></summary>
     ${notas.length ? `<div class="notas">${notas.map(n => `
       <article class="nota t-${esc(n.tipo)}">
         <h4>${esc(n.titulo)}</h4>
@@ -644,9 +653,6 @@ function renderNovedades(){
       </article>`).join('')}</div>` : ''}
     ${puedeEditar() ? `<div class="agregar-nota"><button type="button" class="btn sec chico" id="btn-nota">+ Agregar nota</button></div>` : ''}
   </details>`;
-  $('details', cont).addEventListener('toggle', e => {
-    try { localStorage.setItem('rubicat-novedades', e.target.open ? 'abierto' : 'cerrado'); } catch {}
-  });
   const b = $('#btn-nota', cont); if (b) b.addEventListener('click', abrirNuevaNota);
 }
 function etiquetas(r){
@@ -744,7 +750,7 @@ function renderInfractores(){
   marcarOrden('tabla-inf', 'inf');
 
   const total = (state.inf || []).length;
-  const vendedores = new Set(filas.map(r => r.seller_id)).size;
+  const vendedores = new Set(filas.map(r => r.vendedor)).size;
   const ultima = (state.inf || []).reduce((m, r) => r.ultima_lectura && r.ultima_lectura > m ? r.ultima_lectura : m, '');
   const confirmar = filas.filter(r => r.a_confirmar).length;
   const enEvento = esVendedor() ? 0 : filas.filter(r => eventosDe(r.detectada_at).length).length;
@@ -757,7 +763,7 @@ function renderInfractores(){
 
   if (!filas.length){ vacioFila(tbody, 7, total ? 'Ningún caso coincide con el filtro.' : 'No hay publicaciones debajo del mínimo.'); return; }
   tbody.innerHTML = filas.map(r => {
-    const item = itemDeLink(r.link);
+    const item = r.item_id || itemDeLink(r.link);
     const debajo = r.a_confirmar
       ? `<span class="dot turq"></span>En precio, a confirmar`
       : `${pesos(r.diferencia)}<div class="sub">${pct(r.diferencia_pct)}</div>`;
@@ -799,7 +805,7 @@ function renderPublicaciones(){
 
   const total = (state.pub || []).length;
   const debajo = (state.pub || []).filter(r => r.debajo_del_minimo).length;
-  const vendedores = new Set((state.pub || []).map(r => r.seller_id)).size;
+  const vendedores = new Set((state.pub || []).map(r => r.vendedor)).size;
   $('#pub-resumen').innerHTML = `
     <div class="dato"><div class="v">${total}</div><div class="t">Publicaciones vigiladas</div></div>
     <div class="dato nar"><div class="v">${vendedores}</div><div class="t">Vendedores</div></div>
@@ -943,7 +949,7 @@ async function cargarGraficos(){
 }
 $('#gr-dias').addEventListener('change', cargarGraficos);
 $('#gr-pub').addEventListener('change', e => {
-  const m = /(MLA\d+)\s*$/i.exec(e.target.value);
+  const m = /·\s*([A-Z0-9-]+)\s*$/i.exec(e.target.value);
   if (m) renderHistorial($('#gr-historial'), m[1].toUpperCase(), 'historial');
 });
 
@@ -1029,15 +1035,16 @@ function abrirCambioPrecio(p){
 // ================= Links e ingresos =================
 async function cargarLinks(){
   const tl = $('#tabla-links tbody'), ta = $('#tabla-accesos tbody');
-  if (!state.cache.links){ cargando(tl, 8); cargando(ta, 5); }
+  if (!state.cache.links){ cargando(tl, 9); cargando(ta, 5); }
   try {
     const [links, accesos] = await Promise.all([
       datos('links', () => rpc('web_links')),
       datos('accesos', () => rpc('web_accesos', { p_dias: 30 }))
     ]);
-    if (!links.length) vacioFila(tl, 8, 'Todavía no se generó ningún link.');
+    if (!links.length) vacioFila(tl, 9, 'Todavía no se generó ningún link.');
     else tl.innerHTML = links.map(l => `<tr class="${l.estado === 'Activo' ? '' : l.estado === 'Revocado' ? 'f-rosa' : 'f-gris'}">
-        ${td('Vendedor', `<strong>${esc(l.vendedor)}</strong>`, 'cab')}
+        ${td('Nombre', `<strong>${esc(l.vendedor)}</strong>`, 'cab')}
+        ${td('Tipo', l.tipo === 'invitado' ? '<span class="dot turq"></span>Invitado' : '<span class="dot nar"></span>Vendedor')}
         ${td('Generado por', esc(l.generado_por || '—'))}
         ${td('Creado', fechaHora(l.creado_at))}
         ${td('Vence', fechaHora(l.vence_at))}
@@ -1047,14 +1054,14 @@ async function cargarLinks(){
         ${td('', l.estado === 'Activo' ? `<button type="button" class="btn sec chico" data-revocar="${l.link_id}" data-nombre="${esc(l.vendedor)}">Dar de baja</button>` : '', 'acciones')}
       </tr>`).join('');
     if (!accesos.length) vacioFila(ta, 5, 'Sin ingresos en los últimos 30 días.');
-    else ta.innerHTML = accesos.map(a => `<tr class="${a.rol === 'vendedor' ? 'f-nar' : ''}">
+    else ta.innerHTML = accesos.map(a => `<tr class="${a.rol === 'vendedor' ? 'f-nar' : a.rol === 'invitado' ? 'f-rosa' : ''}">
         ${td('Fecha y hora', fechaHora(a.at), 'cab')}
         ${td('Quién', esc(a.nombre || '—'))}
-        ${td('Tipo', a.rol === 'vendedor' ? '<span class="dot nar"></span>Link de vendedor' : '<span class="dot turq"></span>Usuario')}
+        ${td('Tipo', a.rol === 'vendedor' ? '<span class="dot nar"></span>Link de vendedor' : a.rol === 'invitado' ? '<span class="dot rosa"></span>Invitado' : '<span class="dot turq"></span>Usuario')}
         ${td('Dispositivo', esc(dispositivo(a.navegador)))}
         ${td('IP', `<span class="sub">${esc(a.ip || '—')}</span>`)}
       </tr>`).join('');
-  } catch (e) { mostrarError(tl, 8, e); vacioFila(ta, 5, ''); }
+  } catch (e) { mostrarError(tl, 9, e); vacioFila(ta, 5, ''); }
 }
 function dispositivo(ua){
   if (!ua) return '—';
@@ -1063,20 +1070,27 @@ function dispositivo(ua){
   return `${nav} · ${so}`;
 }
 
+$('#link-tipo').addEventListener('change', e => {
+  const inv = e.target.value === 'invitado';
+  $('#link-horas').value = inv ? '168' : '24';
+  $('#link-nombre-label').textContent = inv ? 'Nombre del invitado o empresa' : 'Nombre del vendedor';
+});
 $('#form-link').addEventListener('submit', async e => {
   e.preventDefault();
-  const nombre = $('#link-nombre').value.trim(), horas = Number($('#link-horas').value);
+  const nombre = $('#link-nombre').value.trim(), horas = Number($('#link-horas').value), tipo = $('#link-tipo').value;
   if (!nombre) return;
   const btn = $('#btn-generar'); btn.disabled = true;
   try {
-    const r = await rpc('web_crear_link', { p_vendedor: nombre, p_horas: horas });
+    const r = await rpc('web_crear_link', { p_vendedor: nombre, p_horas: horas, p_tipo: tipo });
     const fila = Array.isArray(r) ? r[0] : r;
     const url = `${location.origin}${location.pathname}#v=${fila.token}`;
     const p = partes(fila.vence_at);
-    const msj = `Hola ${nombre}, este es tu acceso al monitor de precios de Rubicat. Es personal y vence el ${p.d}/${p.m} a las ${p.h}:\n${url}`;
+    const msj = tipo === 'invitado'
+      ? `Hola ${nombre}, te comparto el acceso al monitor de precios de Rubicat para que lo recorras. Es de solo lectura y vence el ${p.d}/${p.m} a las ${p.h}:\n${url}`
+      : `Hola ${nombre}, este es tu acceso al monitor de precios de Rubicat. Es personal y vence el ${p.d}/${p.m} a las ${p.h}:\n${url}`;
     $('#link-resultado').innerHTML = `
       <div class="alerta" style="margin-top:16px">
-        <strong>Link para ${esc(nombre)}</strong> · vence el ${p.d}/${p.m} a las ${p.h}.
+        <strong>Link ${tipo === 'invitado' ? 'de invitado' : ''} para ${esc(nombre)}</strong> · vence el ${p.d}/${p.m} a las ${p.h}.
         Copialo ahora: <strong>por seguridad no se vuelve a mostrar.</strong>
         <div class="link-generado"><input type="text" readonly value="${esc(url)}" id="link-url">
           <button type="button" class="btn" id="btn-copiar">Copiar</button>
