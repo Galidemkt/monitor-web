@@ -87,6 +87,34 @@
   .notas{display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:12px;padding:0 16px 16px}
   .nota{border:1px solid var(--linea);border-left:3px solid var(--turquesa);padding:10px 12px;background:#FDFBF8}
   .nota.t-evento{border-left-color:var(--naranja)} .nota.t-vendedor{border-left-color:var(--rosa)}
+  .nota.n-alerta{border-left-color:var(--rosa)} .nota.n-aviso{border-left-color:var(--naranja)} .nota.n-info{border-left-color:var(--turquesa)}
+  .grupo-nov{font-size:11px;text-transform:uppercase;letter-spacing:.05em;color:var(--gris);font-weight:600;padding:4px 16px 8px;display:flex;gap:8px;align-items:center}
+  .grupo-nov span{text-transform:none;letter-spacing:0;font-weight:400}
+  /* Descuentos temporales */
+  .ventanas{background:var(--blanco);border:1px solid var(--linea);border-top:3px solid var(--naranja);padding:14px 16px;margin-bottom:16px}
+  .ventanas h3{margin:0 0 10px;font-size:15px;display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+  .ventana{display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:10px 0;border-top:1px solid var(--linea)}
+  .ventana:first-of-type{border-top:0}
+  .ventana .nom{font-weight:600;min-width:150px}
+  .ventana .pct{font-weight:700;color:var(--naranja);font-variant-numeric:tabular-nums}
+  .ventana .det{color:var(--gris);font-size:13px;flex:1 1 260px}
+  .estado{display:inline-flex;align-items:center;font-size:12px;font-weight:600;padding:2px 9px;border-radius:10px;white-space:nowrap}
+  .estado.activa{background:#E3F6F8;color:#00707A} .estado.programada{background:#FDF0E5;color:#A8500F}
+  .estado.terminada{background:#F1EFEC;color:var(--gris)} .estado.cancelada{background:#FBE9ED;color:#A3283F}
+  .lista-productos{max-height:260px;overflow-y:auto;border:1px solid var(--linea);padding:6px 10px;margin-top:8px}
+  .lista-productos label{display:flex;gap:8px;align-items:center;text-transform:none;letter-spacing:0;font-weight:400;color:var(--negro);font-size:13px;margin:4px 0;cursor:pointer}
+  .lista-productos input{accent-color:var(--naranja)}
+  .opciones-radio{display:flex;gap:18px;flex-wrap:wrap}
+  .opciones-radio label{display:flex;gap:6px;align-items:center;text-transform:none;letter-spacing:0;font-weight:400;color:var(--negro);font-size:14px;margin:0;cursor:pointer}
+  .opciones-radio input{accent-color:var(--naranja)}
+  /* No corrigieron */
+  .nocorr{background:var(--blanco);border:1px solid var(--linea);border-left:4px solid var(--rosa);margin-bottom:18px}
+  .nocorr summary{cursor:pointer;padding:12px 16px;font-weight:600;list-style:none;display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+  .nocorr summary::-webkit-details-marker{display:none}
+  .nocorr summary::before{content:"▸";color:var(--rosa);transition:transform .15s}
+  .nocorr[open] summary::before{transform:rotate(90deg)}
+  .nocorr .cuenta{background:var(--rosa);color:var(--blanco);font-size:12px;font-weight:600;border-radius:10px;padding:1px 8px}
+  .nocorr .tabla-wrap{border:0;border-top:1px solid var(--linea)}
   .nota h4{margin:0 0 2px;font-size:14px}
   .nota .meta{font-size:12px;color:var(--gris);margin-bottom:6px}
   .nota p{margin:0;white-space:pre-line;font-size:13px}
@@ -250,6 +278,7 @@
         <button type="button" class="btn sec" data-refrescar>Actualizar</button>
       </div>
       <div id="novedades"></div>
+      <div id="nocorr"></div>
       <div class="resumen" id="inf-resumen"></div>
       <div class="tabla-wrap">
         <table id="tabla-inf" class="fichas">
@@ -303,7 +332,7 @@
       <div class="grilla">
         <div class="panel full p-nar">
           <h3>Casos por semana</h3>
-          <p class="nota-g">Casos nuevos detectados, corregidos y publicaciones dadas de baja, por semana (lunes a domingo).</p>
+          <p class="nota-g">Casos nuevos detectados, corregidos y publicaciones dadas de baja, por semana (lunes a domingo). Los casos que quedaron en regla por un descuento temporal se muestran aparte.</p>
           <div class="lienzo"><canvas id="ch-semanas"></canvas></div>
         </div>
         <div class="panel p-rosa">
@@ -333,8 +362,10 @@
       <div class="barra">
         <h2>Precios mínimos</h2>
         <div class="campo"><label for="pre-buscar">Buscar</label><input type="search" id="pre-buscar" placeholder="Producto o SKU"></div>
+        <button type="button" class="btn" id="btn-desc" hidden>+ Descuento temporal</button>
         <button type="button" class="btn sec" data-refrescar>Actualizar</button>
       </div>
+      <div id="ventanas"></div>
       <div class="tabla-wrap">
         <table id="tabla-pre" class="fichas">
           <thead><tr>
@@ -402,7 +433,8 @@ const C = { naranja:'#F07A1F', negro:'#1B1B1B', turquesa:'#00ACBB', rosa:'#DC557
 
 // Funciones de lectura que aceptan un link (la base decide qué puede ver cada tipo de link)
 const FN_TOKEN = new Set(['web_entrar','web_infractores','web_publicaciones','web_casos_semana','web_vendedores_ranking',
-  'web_tiempos_correccion','web_historial_precio','web_precios_minimos','web_novedades']);
+  'web_tiempos_correccion','web_historial_precio','web_precios_minimos','web_novedades',
+  'web_novedades_auto','web_ventanas','web_no_corrigieron']);
 
 // El link de vendedor viaja en el fragmento (#v=...), que el navegador no envía a ningún servidor
 const TOKEN = new URLSearchParams(location.hash.slice(1)).get('v');
@@ -463,6 +495,15 @@ function parsePrecio(s){
   return Number(s);
 }
 // Fecha de un <input type=date> a medianoche argentina
+function sumarDias(d, n){
+  const [y, m, dd] = d.split('-').map(Number);
+  const x = new Date(Date.UTC(y, m - 1, dd + n));
+  return x.toISOString().slice(0, 10);
+}
+const hoyAR = () => { const p = partes(Date.now()); return `${p.y}-${p.m}-${p.d}`; };
+const diaAR = ts => { const p = partes(ts); return `${p.y}-${p.m}-${p.d}`; };
+// Último día incluido de un rango que termina a las 00:00 del día siguiente
+const ultimoDia = hasta => fechaCorta(new Date(new Date(hasta).getTime() - 1000));
 const inicioDia = d => d ? new Date(`${d}T00:00:00-03:00`).toISOString() : null;
 const finDia = d => d ? new Date(new Date(`${d}T00:00:00-03:00`).getTime() + 86400000).toISOString() : null;
 function aviso(msg){
@@ -628,9 +669,13 @@ function notasDeVendedor(vendedor){
   const v = norm(vendedor);
   return state.nov.filter(n => n.tipo === 'vendedor' && n.vendedor && (v.includes(norm(n.vendedor)) || norm(n.vendedor).includes(v)));
 }
-function eventosDe(ts){
+function eventosDe(ts, sku){
   const t = new Date(ts).getTime();
-  return state.nov.filter(n => n.tipo === 'evento' && n.desde && t >= new Date(n.desde).getTime() && (!n.hasta || t < new Date(n.hasta).getTime()));
+  const notas = state.nov.filter(n => n.tipo === 'evento' && n.desde && t >= new Date(n.desde).getTime() && (!n.hasta || t < new Date(n.hasta).getTime()));
+  const desc = (state.ventanas || []).filter(w => ['activa','terminada'].includes(w.estado) && t >= new Date(w.desde).getTime() && t < new Date(w.hasta).getTime()
+      && (w.todos || (w.productos || []).some(x => x.sku === sku)))
+    .map(w => ({ titulo: `Durante ${w.nombre}` }));
+  return [...notas, ...desc];
 }
 function rangoEvento(n){
   if (!n.desde) return '';
@@ -640,9 +685,19 @@ function rangoEvento(n){
 function renderNovedades(){
   const cont = $('#novedades');
   if (esVendedor()){ cont.innerHTML = ''; return; }
-  const notas = state.nov;
+  const notas = state.nov, auto = state.auto || [];
+  const total = notas.length + auto.length;
+  const NIVEL = { alerta:'rosa', aviso:'nar', info:'turq' };
   cont.innerHTML = `<details class="novedades">
-    <summary>Novedades y observaciones${notas.length ? ` <span class="cuenta">${notas.length}</span>` : ''}<span class="abrir"></span></summary>
+    <summary>Novedades y observaciones${total ? ` <span class="cuenta">${total}</span>` : ''}<span class="abrir"></span></summary>
+    ${auto.length ? `<div class="grupo-nov">Detectado automáticamente <span>· se recalcula con cada corrida</span></div>
+    <div class="notas">${auto.map(n => `
+      <article class="nota n-${esc(n.nivel)}">
+        <h4>${esc(n.titulo)}</h4>
+        <div class="meta"><span class="dot ${NIVEL[n.nivel] || 'turq'}"></span>${n.nivel === 'alerta' ? 'Para atender' : n.nivel === 'aviso' ? 'Para revisar' : 'Información'}</div>
+        ${n.texto ? `<p>${esc(n.texto)}</p>` : ''}
+      </article>`).join('')}</div>` : ''}
+    ${notas.length ? `<div class="grupo-nov">Notas</div>` : ''}
     ${notas.length ? `<div class="notas">${notas.map(n => `
       <article class="nota t-${esc(n.tipo)}">
         <h4>${esc(n.titulo)}</h4>
@@ -656,9 +711,14 @@ function renderNovedades(){
   const b = $('#btn-nota', cont); if (b) b.addEventListener('click', abrirNuevaNota);
 }
 function etiquetas(r){
-  if (esVendedor()) return '';
   const out = [];
-  eventosDe(r.detectada_at).forEach(n => out.push(`<span class="etq"><span class="dot nar"></span>${esc(n.titulo)}</span>`));
+  const nc = (state.nocorrPorItem || {})[r.item_id || itemDeLink(r.link)];
+  if (nc) out.push(`<span class="etq"><span class="dot rosa"></span>No corrigió desde ${esc(nc.ventana)}</span>`);
+  if (esVendedor()) return out.length ? `<div class="etiquetas">${out.join('')}</div>` : '';
+  const NIVEL = { alerta:'rosa', aviso:'nar', info:'turq' };
+  (state.auto || []).filter(n => n.etiqueta && (n.casos ? n.casos.map(Number).includes(Number(r.infraccion_id)) : (n.vendedores || []).includes(r.vendedor)))
+    .forEach(n => out.push(`<span class="etq" title="${esc(n.titulo)}"><span class="dot ${NIVEL[n.nivel] || 'turq'}"></span>${esc(n.etiqueta)}</span>`));
+  eventosDe(r.detectada_at, r.sku).forEach(n => out.push(`<span class="etq"><span class="dot nar"></span>${esc(n.titulo)}</span>`));
   notasDeVendedor(r.vendedor).forEach(n => out.push(`<button type="button" class="etq" data-ver-nota="${n.id}"><span class="dot rosa"></span>Nota: ${esc(n.titulo)}</button>`));
   if (!r.a_confirmar && num(r.diferencia_pct) >= 35) out.push(`<span class="etq" title="Más de 35% debajo: confirmar que la cantidad de la publicación coincida con la del producto"><span class="dot rosa"></span>Revisar cantidad</span>`);
   if (dias(r.detectada_at) >= 30) out.push(`<span class="etq"><span class="dot negro"></span>Más de 30 días</span>`);
@@ -719,10 +779,43 @@ function abrirNuevaNota(){
   });
 }
 async function cargarNovedades(){
-  if (esVendedor()){ state.nov = []; return; }
-  try { state.nov = await datos('nov', () => rpc('web_novedades')) || []; }
-  catch (e) { console.error(e); state.nov = []; }
+  if (esVendedor()){ state.nov = []; state.auto = []; return; }
+  const [nov, auto, ventanas] = await Promise.all([
+    datos('nov', () => rpc('web_novedades')).catch(e => { console.error(e); return []; }),
+    datos('auto', () => rpc('web_novedades_auto')).catch(e => { console.error(e); return []; }),
+    datos('ventanas', () => rpc('web_ventanas')).catch(e => { console.error(e); return []; })
+  ]);
+  state.nov = nov || []; state.auto = auto || []; state.ventanas = ventanas || [];
   renderNovedades();
+}
+async function cargarNoCorrigieron(){
+  let filas = [];
+  try { filas = await datos('nocorr', () => rpc('web_no_corrigieron')) || []; }
+  catch (e) { console.error(e); }
+  state.nocorr = filas;
+  state.nocorrPorItem = Object.fromEntries(filas.map(f => [f.item_id, f]));
+  renderNoCorrigieron();
+}
+function renderNoCorrigieron(){
+  const cont = $('#nocorr');
+  const grupos = {};
+  (state.nocorr || []).forEach(f => { (grupos[f.ventana_id] = grupos[f.ventana_id] || []).push(f); });
+  cont.innerHTML = Object.values(grupos).map(g => `
+    <details class="nocorr" open>
+      <summary>No corrigieron desde ${esc(g[0].ventana)} <span class="cuenta">${g.length}</span>
+        <span class="sub" style="font-weight:400">El descuento terminó el ${esc(ultimoDia(g[0].termino))} y siguen por debajo del precio mínimo normal.</span></summary>
+      <div class="tabla-wrap"><table class="fichas">
+        <thead><tr><th>Vendedor</th><th>Producto</th><th class="num">Al terminar</th><th class="num">Precio hoy</th><th class="num">Mínimo</th><th class="num">Debajo</th><th></th></tr></thead>
+        <tbody>${g.map(f => `<tr class="f-rosa">
+          ${td('Vendedor', `<strong>${esc(f.vendedor)}</strong>`, 'cab')}
+          ${td('Producto', `${esc(f.producto)}<div class="sub">${esc(f.sku)}</div>`)}
+          ${td('Al terminar', pesos(f.precio_al_cierre), 'num')}
+          ${td('Precio hoy', pesos(f.precio_actual), 'num')}
+          ${td('Mínimo', pesos(f.precio_minimo), 'num')}
+          ${td('Debajo', `${pesos(num(f.precio_minimo) - num(f.precio_actual))}<div class="sub">${pct(Math.round(1000 * (num(f.precio_minimo) - num(f.precio_actual)) / num(f.precio_minimo)) / 10)}</div>`, 'num')}
+          ${td('', linkPub(f.link), 'acciones')}
+        </tr>`).join('')}</tbody></table></div>
+    </details>`).join('');
 }
 
 // ================= Infractores =================
@@ -730,7 +823,7 @@ async function cargarInfractores(){
   const tbody = $('#tabla-inf tbody');
   if (!state.cache.inf) cargando(tbody, 7);
   try {
-    const [inf] = await Promise.all([datos('inf', () => rpc('web_infractores')), cargarNovedades()]);
+    const [inf] = await Promise.all([datos('inf', () => rpc('web_infractores')), cargarNovedades(), cargarNoCorrigieron()]);
     state.inf = inf;
     const vend = [...new Set(state.inf.map(r => r.vendedor))].sort((a,b) => a.localeCompare(b,'es')).map(v => [v, v]);
     const prod = [...new Map(state.inf.map(r => [r.sku, `${r.producto} (${r.sku})`]))].sort((a,b) => a[1].localeCompare(b[1],'es'));
@@ -753,7 +846,7 @@ function renderInfractores(){
   const vendedores = new Set(filas.map(r => r.vendedor)).size;
   const ultima = (state.inf || []).reduce((m, r) => r.ultima_lectura && r.ultima_lectura > m ? r.ultima_lectura : m, '');
   const confirmar = filas.filter(r => r.a_confirmar).length;
-  const enEvento = esVendedor() ? 0 : filas.filter(r => eventosDe(r.detectada_at).length).length;
+  const enEvento = esVendedor() ? 0 : filas.filter(r => eventosDe(r.detectada_at, r.sku).length).length;
   $('#inf-resumen').innerHTML = `
     <div class="dato rosa"><div class="v">${filas.length}${filas.length !== total ? ` <span class="sub">de ${total}</span>` : ''}</div><div class="t">Publicaciones debajo del mínimo</div></div>
     <div class="dato nar"><div class="v">${vendedores}</div><div class="t">Vendedores</div></div>
@@ -896,7 +989,8 @@ async function cargarGraficos(){
     ]);
 
     // Casos por semana, desde la primera semana con datos
-    const primera = semanas.findIndex(s => +s.nuevos + +s.corregidos + +s.bajas > 0);
+    const primera = semanas.findIndex(s => +s.nuevos + +s.corregidos + +s.bajas + +(s.por_descuento || 0) > 0);
+    const hayDesc = semanas.some(s => +(s.por_descuento || 0) > 0);
     const sem = primera < 0 ? semanas : semanas.slice(primera);
     dibujar('semanas', $('#ch-semanas'), {
       type:'bar',
@@ -904,7 +998,8 @@ async function cargarGraficos(){
         datasets:[
           { label:'Nuevos', data: sem.map(s => +s.nuevos), backgroundColor:C.rosa, borderRadius:2 },
           { label:'Corregidos', data: sem.map(s => +s.corregidos), backgroundColor:C.turquesa, borderRadius:2 },
-          { label:'Dados de baja', data: sem.map(s => +s.bajas), backgroundColor:C.naranja, borderRadius:2 }
+          { label:'Dados de baja', data: sem.map(s => +s.bajas), backgroundColor:C.naranja, borderRadius:2 },
+          ...(hayDesc ? [{ label:'Cerrados por descuento', data: sem.map(s => +(s.por_descuento || 0)), backgroundColor:C.gris, borderRadius:2 }] : [])
         ]},
       options:{ maintainAspectRatio:false, scales:{ x:{ grid:{display:false} }, y:{ beginAtZero:true, ticks:{ precision:0 }, grid:{ color:'#EEE9E2' } } },
         plugins:{ tooltip:{ callbacks:{ title: it => it.length ? `Semana del ${it[0].label}` : '' } } } }
@@ -957,8 +1052,155 @@ $('#gr-pub').addEventListener('change', e => {
 async function cargarPrecios(){
   const tbody = $('#tabla-pre tbody');
   if (!state.cache.pre) cargando(tbody, 7);
-  try { state.pre = await datos('pre', () => rpc('web_precios_minimos')); renderPrecios(); }
-  catch (e) { mostrarError(tbody, 7, e); }
+  $('#btn-desc').hidden = !puedeEditar();
+  try {
+    const [pre, ventanas] = await Promise.all([
+      datos('pre', () => rpc('web_precios_minimos')),
+      datos('ventanas', () => rpc('web_ventanas')).catch(e => { console.error(e); return []; })
+    ]);
+    state.pre = pre; state.ventanas = ventanas || [];
+    renderVentanas(); renderPrecios();
+  } catch (e) { mostrarError(tbody, 7, e); }
+}
+// Descuento activo o programado de cada producto
+function descuentoDe(r){
+  for (const w of (state.ventanas || [])){
+    if (!['activa','programada'].includes(w.estado)) continue;
+    const vp = (w.productos || []).find(x => x.producto_id === r.producto_id);
+    if (w.estado === 'activa' && vp && vp.aplicada && !vp.restaurada) return { w, vp };
+    if (w.estado === 'programada' && (w.todos || vp)) return { w, vp: null };
+  }
+  return null;
+}
+function horaDe(ts){ const p = partes(ts); return p.h === 0 && p.min === 0 ? '' : ` a las ${p.h}:${String(p.min).padStart(2, '0')}`; }
+function rangoVentana(w){
+  const ini = `${fechaCorta(w.desde)}${horaDe(w.desde) || ' a las 0'}`;
+  const finRedondo = horaDe(w.hasta) === '';
+  const fin = finRedondo ? `${ultimoDia(w.hasta)} a las 24` : `${fechaCorta(w.hasta)}${horaDe(w.hasta)}`;
+  return `del ${ini} al ${fin}`;
+}
+const ESTADOS = { activa:'Activo', programada:'Programado', terminada:'Terminado', cancelada:'Cancelado' };
+function renderVentanas(){
+  const cont = $('#ventanas');
+  const ws = state.ventanas || [];
+  if (!ws.length){
+    cont.innerHTML = puedeEditar() ? `<div class="ventanas"><h3>Descuentos temporales</h3>
+      <p class="sub" style="margin:0">Para fechas como Black Friday o Cyber Monday: el precio mínimo baja un porcentaje durante los días que elijas y vuelve solo al terminar.</p></div>` : '';
+    return;
+  }
+  cont.innerHTML = `<div class="ventanas"><h3>Descuentos temporales</h3>
+    ${ws.map(w => {
+      const prods = w.todos ? 'todos los productos' : `${(w.productos || []).length} producto${(w.productos || []).length === 1 ? '' : 's'}`;
+      const rango = rangoVentana(w);
+      const extra = w.estado === 'terminada' && +w.pendientes ? ` · ${w.pendientes} no corrigieron al terminar`
+        : w.estado === 'cancelada' ? ` · cancelado el ${fechaCorta(w.cancelada_at)}` : '';
+      const puedeCancelar = puedeEditar() && ['activa','programada'].includes(w.estado);
+      return `<div class="ventana">
+        <span class="estado ${esc(w.estado)}">${ESTADOS[w.estado] || w.estado}</span>
+        <span class="nom">${esc(w.nombre)}</span>
+        <span class="pct">−${esc(String(+w.pct))}%</span>
+        <span class="det">${esc(rango)} · ${esc(prods)}${w.autor ? ' · cargado por ' + esc(w.autor) : ''}${esc(extra)}</span>
+        ${puedeCancelar ? `<button type="button" class="btn sec chico" data-cancelar-desc="${w.id}" data-nombre="${esc(w.nombre)}" data-estado="${esc(w.estado)}">Cancelar</button>` : ''}
+      </div>`;
+    }).join('')}</div>`;
+}
+document.addEventListener('click', async e => {
+  const b = e.target.closest('[data-cancelar-desc]');
+  if (!b) return;
+  const activa = b.dataset.estado === 'activa';
+  if (!confirm(activa
+      ? `¿Cancelar "${b.dataset.nombre}"? Los precios mínimos vuelven ya mismo a su valor normal.`
+      : `¿Cancelar "${b.dataset.nombre}"? No se va a aplicar.`)) return;
+  b.disabled = true;
+  try {
+    await rpc('web_cancelar_ventana', { p_id: Number(b.dataset.cancelarDesc) });
+    ['pre','ventanas','inf','auto','nocorr'].forEach(k => delete state.cache[k]);
+    aviso(activa ? 'Descuento cancelado: los precios mínimos volvieron a su valor normal.' : 'Descuento cancelado.');
+    cargarPrecios();
+  } catch (err) { console.error(err); b.disabled = false; aviso(err.message || 'No se pudo cancelar.'); }
+});
+$('#btn-desc').addEventListener('click', abrirDescuento);
+function abrirDescuento(){
+  const prods = ordenar((state.pre || []).filter(r => r.precio !== null), { k:'sku', d:1 })
+    .map(r => { const d = descuentoDe(r); return d && d.vp ? { ...r, precio: d.vp.precio_base } : r; });
+  const manana = sumarDias(hoyAR(), 1);
+  const m = abrirModal('Programar descuento temporal', `
+    <p class="sub" style="margin:0 0 4px">Durante esos días el precio mínimo de cada producto baja el porcentaje indicado. Arranca a las 00:00 del primer día y al terminar vuelve solo al precio normal.</p>
+    <div class="dos-col">
+      <div><label for="vd-nombre">Nombre</label><input type="text" id="vd-nombre" maxlength="60" placeholder="Ej.: Black Friday"></div>
+      <div><label for="vd-pct">Descuento (%)</label><input type="text" id="vd-pct" inputmode="decimal" value="10"></div>
+    </div>
+    <div class="dos-col">
+      <div><label for="vd-desde">Empieza el</label><input type="date" id="vd-desde" value="${manana}" min="${hoyAR()}"></div>
+      <div><label for="vd-dur">Duración</label>
+        <select id="vd-dur"><option value="1">1 día</option><option value="3" selected>3 días</option><option value="7">1 semana</option><option value="10">10 días</option><option value="otra">Elegir fecha de fin</option></select></div>
+    </div>
+    <div id="vd-hasta-box" hidden><label for="vd-hasta">Último día del descuento</label><input type="date" id="vd-hasta"></div>
+    <label>Productos</label>
+    <div class="opciones-radio">
+      <label><input type="radio" name="vd-alc" value="todos" checked> Todos (${prods.length})</label>
+      <label><input type="radio" name="vd-alc" value="algunos"> Elegir productos</label>
+    </div>
+    <div id="vd-elegir" hidden>
+      <input type="search" id="vd-buscar" placeholder="Buscar producto o SKU" style="margin-top:8px">
+      <div class="lista-productos">${prods.map(r => `<label data-txt="${esc((r.sku + ' ' + r.producto).toLowerCase())}">
+        <input type="checkbox" value="${r.producto_id}"> <strong>${esc(r.sku)}</strong> · ${esc(r.producto)} · ${pesos(r.precio)}</label>`).join('')}</div>
+    </div>
+    <div id="vd-vista"></div>
+    <div class="error" id="vd-error"></div>
+    <div class="botones"><button type="button" class="btn sec" data-cerrar>Cancelar</button><button type="button" class="btn" id="vd-ok">Programar descuento</button></div>`);
+  const $m = s => $(s, m);
+  const leer = () => {
+    const pctV = parsePrecio($m('#vd-pct').value);
+    const desde = $m('#vd-desde').value;
+    const dur = $m('#vd-dur').value;
+    const ultimo = dur === 'otra' ? $m('#vd-hasta').value : (desde ? sumarDias(desde, Number(dur) - 1) : '');
+    const algunos = $('input[name="vd-alc"]:checked', m).value === 'algunos';
+    const ids = algunos ? $$('.lista-productos input:checked', m).map(i => Number(i.value)) : null;
+    return { nombre: $m('#vd-nombre').value.trim(), pctV, desde, ultimo, algunos, ids };
+  };
+  const vista = () => {
+    const v = leer(), box = $m('#vd-vista');
+    $m('#vd-hasta-box').hidden = $m('#vd-dur').value !== 'otra';
+    $m('#vd-elegir').hidden = !v.algunos;
+    if (!(v.pctV >= 1 && v.pctV <= 50) || !v.desde || !v.ultimo || v.ultimo < v.desde){ box.innerHTML = ''; return v; }
+    const lista = v.algunos ? prods.filter(r => v.ids.includes(r.producto_id)) : prods;
+    const ej = lista[0];
+    const dias = Math.round((new Date(v.ultimo) - new Date(v.desde)) / 86400000) + 1;
+    const fd = s => { const [, mm, dd] = s.split('-'); return `${dd}/${mm}`; };
+    box.innerHTML = `<div class="alerta">
+      <strong>−${String(v.pctV).replace('.', ',')}%</strong> del <strong>${fd(v.desde)} a las 00:00</strong> al <strong>${fd(v.ultimo)} a las 23:59</strong> (${dias} día${dias === 1 ? '' : 's'}),
+      en ${lista.length} producto${lista.length === 1 ? '' : 's'}.
+      ${ej ? `<br>Ejemplo: ${esc(ej.sku)} pasa de ${pesos(ej.precio)} a <strong>${pesos(Math.round(ej.precio * (100 - v.pctV)) / 100)}</strong>.` : ''}
+      ${v.desde <= hoyAR() ? '<br><strong>Empieza hoy: se aplica en el momento.</strong>' : ''}
+      ${v.pctV > 30 ? '<br><strong>Es un descuento de más del 30%.</strong> Revisá que el número esté bien.' : ''}
+      <br>Los casos abiertos que con el descuento quedan en regla se cierran como "descuento". Al terminar, las publicaciones que sigan por debajo del precio normal pasan a la lista "No corrigieron desde ${esc(v.nombre || 'este descuento')}".</div>`;
+    return v;
+  };
+  m.addEventListener('input', vista); m.addEventListener('change', vista);
+  $m('#vd-buscar').addEventListener('input', e => {
+    const q = e.target.value.trim().toLowerCase();
+    $$('.lista-productos label', m).forEach(l => l.hidden = q && !l.dataset.txt.includes(q));
+  });
+  vista();
+  $m('#vd-ok').addEventListener('click', async () => {
+    const v = vista(), err = $m('#vd-error');
+    err.textContent = '';
+    if (!v.nombre){ err.textContent = 'Falta el nombre (por ejemplo "Black Friday").'; return; }
+    if (!(v.pctV >= 1 && v.pctV <= 50)){ err.textContent = 'El descuento tiene que estar entre 1% y 50%.'; return; }
+    if (!v.desde || !v.ultimo){ err.textContent = 'Faltan las fechas.'; return; }
+    if (v.ultimo < v.desde){ err.textContent = 'El último día no puede ser anterior al primero.'; return; }
+    if (v.algunos && !v.ids.length){ err.textContent = 'Elegí al menos un producto.'; return; }
+    $m('#vd-ok').disabled = true;
+    try {
+      await rpc('web_crear_ventana', { p_nombre: v.nombre, p_pct: v.pctV, p_desde: inicioDia(v.desde), p_hasta: finDia(v.ultimo), p_productos: v.ids });
+      cerrarModal();
+      ['pre','ventanas','inf','auto','nocorr'].forEach(k => delete state.cache[k]);
+      aviso(v.desde <= hoyAR() ? `Descuento "${v.nombre}" aplicado.` : `Descuento "${v.nombre}" programado.`);
+      cargarPrecios();
+    } catch (e) { console.error(e); $m('#vd-ok').disabled = false; err.textContent = e.message || 'No se pudo programar.'; }
+  });
+  $m('#vd-nombre').focus();
 }
 function renderPrecios(){
   const tbody = $('#tabla-pre tbody');
@@ -970,12 +1212,21 @@ function renderPrecios(){
   tbody.innerHTML = filas.map(r => `<tr class="${r.precio === null ? 'f-gris' : +r.casos_abiertos ? 'f-rosa' : 'f-nar'}">
       ${td('SKU', `<strong>${esc(r.sku)}</strong>`, 'cab')}
       ${td('Producto', esc(r.producto))}
-      ${td('Precio mínimo', r.precio === null ? '<span class="sub">Sin mínimo</span>' : `<strong>${pesos(r.precio)}</strong>`, 'num')}
+      ${td('Precio mínimo', precioConDescuento(r), 'num')}
       ${td('Vigente desde', fecha(r.vigente_desde))}
       ${td('Casos abiertos', +r.casos_abiertos ? `<span class="dot rosa"></span>${r.casos_abiertos}` : '<span class="sub">0</span>', 'num')}
       ${td('Último cambio', r.ultimo_cambio_at ? `${fecha(r.ultimo_cambio_at)}<div class="sub">${esc(r.ultimo_cambio_por || '')}</div>` : '<span class="sub">—</span>')}
-      ${td('', puedeEditar() ? `<button type="button" class="btn sec chico" data-cambiar="${r.producto_id}">${r.precio === null ? 'Cargar' : 'Cambiar'}</button>` : '', 'acciones')}
+      ${td('', !puedeEditar() ? '' : (descuentoDe(r) || {}).vp
+          ? `<button type="button" class="btn sec chico" disabled title="Está con un descuento temporal: cancelalo o esperá a que termine">Cambiar</button>`
+          : `<button type="button" class="btn sec chico" data-cambiar="${r.producto_id}">${r.precio === null ? 'Cargar' : 'Cambiar'}</button>`, 'acciones')}
     </tr>`).join('');
+}
+function precioConDescuento(r){
+  if (r.precio === null) return '<span class="sub">Sin mínimo</span>';
+  const d = descuentoDe(r);
+  if (d && d.vp) return `<strong>${pesos(r.precio)}</strong><div class="sub"><span class="dot nar"></span>−${+d.w.pct}% ${esc(d.w.nombre)} hasta el ${ultimoDia(d.w.hasta)} · normal ${pesos(d.vp.precio_base)}</div>`;
+  if (d) return `<strong>${pesos(r.precio)}</strong><div class="sub">${esc(d.w.nombre)} (−${+d.w.pct}%) desde el ${fechaCorta(d.w.desde)}</div>`;
+  return `<strong>${pesos(r.precio)}</strong>`;
 }
 $('#pre-buscar').addEventListener('input', renderPrecios);
 prepararOrden('tabla-pre', 'pre', renderPrecios);
