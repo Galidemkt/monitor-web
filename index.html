@@ -178,6 +178,26 @@
   body.modo-vendedor{-webkit-user-select:none;user-select:none}
   @media print{ body.modo-vendedor *{display:none !important} }
 
+  /* ---------- Relevamiento ---------- */
+  .rel-estado:empty{display:none}
+  .rel-estado{background:var(--blanco);border:1px solid var(--linea);border-left:4px solid var(--naranja);padding:14px 16px;margin-bottom:16px;display:flex;gap:14px;align-items:center;flex-wrap:wrap}
+  .rel-estado .txt{flex:1 1 320px}
+  .rel-estado strong{font-size:15px}
+  .progreso{height:8px;background:#F1EEE9;border-radius:4px;overflow:hidden;margin-top:8px;max-width:520px}
+  .progreso i{display:block;height:100%;background:var(--turquesa)}
+  .rel-pasos{font-size:13px;color:var(--gris);margin:-4px 0 16px}
+  .rel-pasos b{color:var(--negro)}
+  table.carga td{vertical-align:middle}
+  table.carga input[type=text]{max-width:150px;text-align:right;font-variant-numeric:tabular-nums}
+  table.carga input.bajo{border-color:var(--rosa);background:#FDF1F4;outline-color:var(--rosa)}
+  table.carga input.nuevo-v{max-width:none;text-align:left}
+  table.carga tr.no-esta td{opacity:.45}
+  table.carga tr.no-esta td.ne{opacity:1}
+  .estado-precio{min-height:16px;margin-top:3px;line-height:1.2}
+  .marca-cambio{font-size:12px;color:var(--naranja);font-weight:600}
+  .marca-bajo{font-size:12px;color:#A3283F;font-weight:600}
+  .links-ficha{display:flex;gap:10px;flex-wrap:wrap;margin:6px 0 12px}
+
   footer{max-width:1320px;margin:0 auto;padding:0 24px 32px;color:var(--gris-claro);font-size:12px}
   footer::before{content:"";display:block;width:64px;height:3px;background:var(--franja);margin-bottom:10px}
 
@@ -263,6 +283,7 @@
       <button type="button" data-tab="publicaciones" data-roles="admin,editor,lectura,invitado">Publicaciones</button>
       <button type="button" data-tab="graficos" data-roles="admin,editor,lectura,invitado">Gráficos</button>
       <button type="button" data-tab="precios" data-roles="admin,editor,lectura,invitado">Precios mínimos</button>
+      <button type="button" data-tab="relevamiento" data-roles="admin,editor">Relevamiento</button>
       <button type="button" data-tab="links" data-roles="admin">Links e ingresos</button>
     </nav>
   </header>
@@ -382,6 +403,32 @@
       </div>
     </section>
 
+    <!-- Relevamiento manual -->
+    <section id="tab-relevamiento" hidden>
+      <div class="barra">
+        <h2>Relevamiento</h2>
+        <div class="campo"><label for="rel-buscar">Buscar</label><input type="search" id="rel-buscar" placeholder="Producto o SKU"></div>
+        <div class="campo"><label for="rel-filtro">Mostrar</label>
+          <select id="rel-filtro"><option value="pendientes" selected>Pendientes</option><option value="revisadas">Revisadas</option><option value="todas">Todas</option></select></div>
+        <button type="button" class="btn sec" data-refrescar>Actualizar</button>
+      </div>
+      <div id="rel-estado" class="rel-estado"></div>
+      <p class="rel-pasos"><b>1.</b> Abrí la ficha en Mercado Libre. <b>2.</b> Tocá “Cargar” y corregí solo los precios que cambiaron. <b>3.</b> Guardá. Al terminar, cerrá la vuelta: sale el informe por mail.</p>
+      <div class="tabla-wrap">
+        <table id="tabla-rel" class="fichas">
+          <thead><tr>
+            <th>Producto</th>
+            <th class="num">Mínimo</th>
+            <th class="num">Vendedores</th>
+            <th class="num">Casos abiertos</th>
+            <th>Esta vuelta</th>
+            <th></th>
+          </tr></thead>
+          <tbody></tbody>
+        </table>
+      </div>
+    </section>
+
     <!-- Links e ingresos -->
     <section id="tab-links" hidden>
       <div class="barra"><h2>Links de acceso</h2>
@@ -413,7 +460,7 @@
       </div>
     </section>
   </main>
-  <footer>Los datos se actualizan cada 2 horas.</footer>
+  <footer>Los precios se actualizan con cada vuelta de relevamiento.</footer>
 </div>
 
 <div id="marca-agua" hidden></div>
@@ -616,7 +663,7 @@ function activarModoVendedor(){
 }
 
 // ================= Navegación =================
-const CARGAS = { infractores: cargarInfractores, publicaciones: cargarPublicaciones, graficos: cargarGraficos, precios: cargarPrecios, links: cargarLinks };
+const CARGAS = { infractores: cargarInfractores, publicaciones: cargarPublicaciones, graficos: cargarGraficos, precios: cargarPrecios, relevamiento: cargarRelevamiento, links: cargarLinks };
 function irA(tab){
   const btn = $(`#nav button[data-tab="${tab}"]`);
   if (!btn || btn.hidden) tab = 'infractores';
@@ -1281,6 +1328,211 @@ function abrirCambioPrecio(p){
     }
   });
   inp.focus();
+}
+
+
+// ================= Relevamiento manual =================
+const urlFicha = f => `https://www.mercadolibre.com.ar/p/${encodeURIComponent(f)}`;
+const urlOpciones = f => `https://www.mercadolibre.com.ar/p/${encodeURIComponent(f)}/s`;
+const linkML = (url, txt) => `<a class="link-ext" href="${esc(url)}" target="_blank" rel="noopener noreferrer">${esc(txt)} <span class="flecha-ext">↗</span></a>`;
+
+async function cargarRelevamiento(){
+  const tb = $('#tabla-rel tbody');
+  if (!state.cache.rel) cargando(tb, 6);
+  try {
+    state.rel = await datos('rel', () => rpc('web_relevamiento'));
+    renderRelevamiento();
+  } catch (e) { mostrarError(tb, 6, e); $('#rel-estado').innerHTML = ''; }
+}
+
+function renderRelevamiento(){
+  const r = state.rel; if (!r) return;
+  const fichas = r.fichas || [];
+  const total = fichas.length, hechas = fichas.filter(f => f.revisada_at).length;
+  const est = $('#rel-estado');
+  if (r.vuelta){
+    const pctHecho = total ? Math.round(hechas / total * 100) : 0;
+    est.innerHTML = `<div class="txt"><strong>Vuelta en curso · ${hechas} de ${total} fichas revisadas</strong>
+        <div class="sub">Empezó ${aLas(r.vuelta.iniciada_at)}${r.vuelta.por ? ' · ' + esc(r.vuelta.por) : ''}.
+          ${hechas < total ? `Faltan ${total - hechas}.` : 'Están todas: ya podés cerrarla.'}</div>
+        <div class="progreso"><i style="width:${pctHecho}%"></i></div></div>
+      <button type="button" class="btn" id="rel-cerrar" ${hechas ? '' : 'disabled'}>Cerrar vuelta y enviar informe</button>`;
+    $('#rel-cerrar').addEventListener('click', cerrarVuelta);
+  } else {
+    const u = r.ultima;
+    est.innerHTML = `<div class="txt"><strong>No hay una vuelta en curso</strong>
+        <div class="sub">${u ? `La última se cerró ${aLas(u.cerrada_at)} con ${u.fichas} ficha${u.fichas == 1 ? '' : 's'} revisada${u.fichas == 1 ? '' : 's'}.
+          ${u.informe_enviado_at ? `El informe salió ${aLas(u.informe_enviado_at)}.` : 'El informe está en camino.'}` : 'Todavía no se hizo ninguna vuelta.'}</div></div>
+      <button type="button" class="btn" id="rel-empezar">Empezar vuelta</button>`;
+    $('#rel-empezar').addEventListener('click', async e => {
+      e.target.disabled = true;
+      try { await rpc('web_relevamiento_iniciar'); delete state.cache.rel; await cargarRelevamiento(); aviso('Vuelta empezada.'); }
+      catch (err) { console.error(err); e.target.disabled = false; aviso(err.message || 'No se pudo empezar la vuelta.'); }
+    });
+  }
+
+  const q = norm($('#rel-buscar').value), filtro = $('#rel-filtro').value;
+  const filas = fichas.filter(f =>
+    (!q || norm(`${f.producto} ${f.sku} ${f.titulo} ${f.ficha}`).includes(q)) &&
+    (filtro === 'todas' || (filtro === 'revisadas') === !!(r.vuelta && f.revisada_at)));
+  const tb = $('#tabla-rel tbody');
+  if (!filas.length){
+    vacioFila(tb, 6, filtro === 'pendientes' && r.vuelta ? 'No quedan fichas pendientes en esta vuelta.' : 'Ninguna ficha con ese filtro.');
+    return;
+  }
+  tb.innerHTML = filas.map(f => {
+    const revisada = r.vuelta && f.revisada_at;
+    return `<tr class="${revisada ? 'f-gris' : +f.orden_abiertos ? 'f-rosa' : ''}">
+      ${td('Producto', `<strong>${esc(f.producto)}</strong><div class="sub">${esc(f.sku)} · ${esc(f.ficha)}</div>`, 'cab')}
+      ${td('Mínimo', pesos(f.piso), 'num')}
+      ${td('Vendedores', (f.publicaciones || []).length, 'num')}
+      ${td('Casos abiertos', +f.orden_abiertos ? `<span class="dot rosa"></span>${f.orden_abiertos}` : '<span class="sub">0</span>', 'num')}
+      ${td('Esta vuelta', revisada ? `<span class="dot turq"></span>Revisada ${aLas(f.revisada_at)}${+f.cambios ? ` <span class="sub">· ${f.cambios} cambio${f.cambios == 1 ? '' : 's'}</span>` : ''}` : '<span class="dot nar"></span>Pendiente')}
+      ${td('', `${linkML(urlFicha(f.ficha), 'Abrir en ML')} <button type="button" class="btn ${revisada ? 'sec ' : ''}chico" data-cargar="${esc(f.ficha)}">${revisada ? 'Corregir' : 'Cargar'}</button>`, 'acciones')}
+    </tr>`;
+  }).join('');
+}
+$('#rel-buscar').addEventListener('input', renderRelevamiento);
+$('#rel-filtro').addEventListener('change', renderRelevamiento);
+document.addEventListener('click', e => {
+  const b = e.target.closest('[data-cargar]');
+  if (b) abrirCargaFicha(b.dataset.cargar);
+});
+
+async function asegurarVuelta(){
+  if (state.rel && state.rel.vuelta) return true;
+  await rpc('web_relevamiento_iniciar');
+  delete state.cache.rel;
+  state.rel = await datos('rel', () => rpc('web_relevamiento'));
+  renderRelevamiento();
+  return true;
+}
+
+function siguientePendiente(actual){
+  const fs = (state.rel.fichas || []);
+  const i = fs.findIndex(f => f.ficha === actual);
+  const resto = [...fs.slice(i + 1), ...fs.slice(0, Math.max(i, 0))];
+  return resto.find(f => !f.revisada_at);
+}
+
+async function abrirCargaFicha(fichaId){
+  try { await asegurarVuelta(); }
+  catch (e) { console.error(e); aviso(e.message || 'No se pudo empezar la vuelta.'); return; }
+  const f = (state.rel.fichas || []).find(x => x.ficha === fichaId);
+  if (!f) return;
+  const piso = num(f.piso);
+  const pubs = f.publicaciones || [];
+  const vendedores = (state.rel.vendedores || []).map(v => `<option value="${esc(v)}">`).join('');
+  const filaPub = p => `<tr data-item="${esc(p.item_id)}" data-ant="${num(p.precio) ?? ''}">
+      ${td('Vendedor', `<strong>${esc(p.vendedor)}</strong>${p.caso ? ' <span class="dot rosa" title="Caso abierto"></span>' : ''}
+        <div class="sub">${p.link ? `<a href="${esc(p.link)}" target="_blank" rel="noopener noreferrer">${esc(p.item_id)}</a>` : esc(p.item_id)}</div>`, 'cab')}
+      ${td('Último precio', `${pesos(p.precio)}<div class="sub">${p.leido_at ? fecha(p.leido_at) : ''}</div>`, 'num')}
+      ${td('Precio hoy', `<input type="text" inputmode="decimal" autocomplete="off" class="cp" value="${num(p.precio) === null ? '' : esc(num(p.precio).toLocaleString('es-AR', { maximumFractionDigits:2 }))}"><div class="estado-precio"></div>`, 'num')}
+      ${td('', `<label class="check" style="padding:0;justify-content:flex-end"><input type="checkbox" class="ne-chk"> No está</label>`, 'ne')}
+    </tr>`;
+  const m = abrirModal(f.producto, `
+    <p class="sub" style="margin:0">${esc(f.sku)} · Mínimo: <strong>${pesos(piso)}</strong></p>
+    <div class="links-ficha">${linkML(urlFicha(f.ficha), 'Abrir la ficha en Mercado Libre')} ${linkML(urlOpciones(f.ficha), 'Ver todas las opciones de compra')}</div>
+    <div class="tabla-wrap"><table class="fichas carga"><thead><tr><th>Vendedor</th><th class="num">Último precio</th><th class="num">Precio hoy</th><th class="num"></th></tr></thead>
+      <tbody id="cf-filas">${pubs.length ? pubs.map(filaPub).join('') : ''}</tbody>
+      <tbody id="cf-nuevos"></tbody></table></div>
+    ${pubs.length ? '' : '<p class="sub">Esta ficha no tenía vendedores en la última lectura.</p>'}
+    <button type="button" class="btn sec chico" id="cf-agregar" style="margin-top:10px">+ Agregar un vendedor que no está en la lista</button>
+    <datalist id="cf-vendedores">${vendedores}</datalist>
+    <div id="cf-resumen"></div>
+    <div class="error" id="cf-error"></div>
+    <div class="botones"><button type="button" class="btn sec" data-cerrar>Cancelar</button>
+      <button type="button" class="btn sec" id="cf-ok">Guardar</button>
+      <button type="button" class="btn" id="cf-ok-sig">Guardar y seguir</button></div>`, { ancho:true });
+
+  const marcar = tr => {
+    const inp = $('.cp', tr); if (!inp) return;
+    const ne = $('.ne-chk', tr), est = $('.estado-precio', tr);
+    tr.classList.toggle('no-esta', !!(ne && ne.checked));
+    inp.disabled = !!(ne && ne.checked);
+    const v = parsePrecio(inp.value), ant = tr.dataset.ant === '' ? null : Number(tr.dataset.ant);
+    const bajo = v > 0 && piso !== null && v < piso;
+    inp.classList.toggle('bajo', bajo && !inp.disabled);
+    est.innerHTML = inp.disabled ? '' : bajo ? `<span class="marca-bajo">${pct((piso - v) / piso * 100)} bajo el mínimo</span>`
+      : (ant !== null && v > 0 && v !== ant) ? '<span class="marca-cambio">cambió</span>' : '';
+  };
+  m.addEventListener('input', e => { const tr = e.target.closest('tr'); if (tr) marcar(tr); });
+  m.addEventListener('change', e => { const tr = e.target.closest('tr'); if (tr) marcar(tr); });
+  $$('#cf-filas tr', m).forEach(marcar);
+
+  $('#cf-agregar', m).addEventListener('click', () => {
+    const tr = document.createElement('tr'); tr.className = 'nuevo'; tr.dataset.ant = '';
+    tr.innerHTML = `${td('Vendedor nuevo', `<input type="text" class="nuevo-v nv" list="cf-vendedores" placeholder="Nombre del vendedor" maxlength="80">
+        <input type="text" class="nuevo-v nl" placeholder="Link o número MLA de la publicación" style="margin-top:6px">`, 'cab')}
+      ${td('Último precio', '<span class="sub">nuevo</span>', 'num')}
+      ${td('Precio hoy', '<input type="text" inputmode="decimal" autocomplete="off" class="cp"><div class="estado-precio"></div>', 'num')}
+      ${td('', '<button type="button" class="btn sec chico" data-quitar>Quitar</button>', 'ne')}`;
+    $('#cf-nuevos', m).appendChild(tr);
+    $('.nv', tr).focus();
+  });
+  m.addEventListener('click', e => { const q = e.target.closest('[data-quitar]'); if (q) q.closest('tr').remove(); });
+
+  const guardar = async (seguir) => {
+    const err = $('#cf-error', m); err.textContent = '';
+    const filas = [];
+    for (const tr of $$('#cf-filas tr', m)){
+      if ($('.ne-chk', tr).checked){ filas.push({ item_id: tr.dataset.item, no_esta: true }); continue; }
+      const v = parsePrecio($('.cp', tr).value);
+      if (!(v > 0)){ err.textContent = 'Falta un precio. Si el vendedor ya no está, marcá “No está”.'; $('.cp', tr).focus(); return; }
+      filas.push({ item_id: tr.dataset.item, precio: v });
+    }
+    for (const tr of $$('#cf-nuevos tr', m)){
+      const vend = $('.nv', tr).value.trim(), link = $('.nl', tr).value.trim(), v = parsePrecio($('.cp', tr).value);
+      if (!vend && !link && !$('.cp', tr).value.trim()) continue;
+      if (!vend){ err.textContent = 'Falta el nombre de un vendedor nuevo.'; $('.nv', tr).focus(); return; }
+      if (!itemDeLink(link)){ err.textContent = `Falta el link o el número MLA de ${vend}.`; $('.nl', tr).focus(); return; }
+      if (!(v > 0)){ err.textContent = `Falta el precio de ${vend}.`; $('.cp', tr).focus(); return; }
+      filas.push({ nuevo: true, vendedor: vend, link, precio: v });
+    }
+    $$('#cf-ok, #cf-ok-sig', m).forEach(b => b.disabled = true);
+    try {
+      const r = await rpc('web_relevamiento_guardar_ficha', { p_ficha: f.ficha, p_filas: filas });
+      const partesR = [];
+      if (+r.casos_nuevos) partesR.push(`${r.casos_nuevos} caso${r.casos_nuevos == 1 ? '' : 's'} nuevo${r.casos_nuevos == 1 ? '' : 's'}`);
+      if (+r.corregidos) partesR.push(`${r.corregidos} corregido${r.corregidos == 1 ? '' : 's'}`);
+      if (+r.no_estan) partesR.push(`${r.no_estan} caso${r.no_estan == 1 ? '' : 's'} cerrado${r.no_estan == 1 ? '' : 's'} porque ya no está${r.no_estan == 1 ? '' : 'n'}`);
+      if (+r.nuevas) partesR.push(`${r.nuevas} vendedor${r.nuevas == 1 ? '' : 'es'} agregado${r.nuevas == 1 ? '' : 's'}`);
+      aviso(`${f.producto}: guardada.${partesR.length ? ' ' + partesR.join(', ') + '.' : ' Sin cambios de casos.'}`);
+      state.cache = {};
+      state.rel = await datos('rel', () => rpc('web_relevamiento'));
+      renderRelevamiento();
+      const sig = seguir ? siguientePendiente(f.ficha) : null;
+      if (sig) abrirCargaFicha(sig.ficha); else cerrarModal();
+    } catch (e) {
+      console.error(e);
+      $$('#cf-ok, #cf-ok-sig', m).forEach(b => b.disabled = false);
+      err.textContent = e.message || 'No se pudo guardar. No se cambió nada de esta ficha.';
+    }
+  };
+  $('#cf-ok', m).addEventListener('click', () => guardar(false));
+  $('#cf-ok-sig', m).addEventListener('click', () => guardar(true));
+}
+
+async function cerrarVuelta(){
+  const r = state.rel; if (!r || !r.vuelta) return;
+  const total = (r.fichas || []).length, hechas = (r.fichas || []).filter(f => f.revisada_at).length;
+  const faltan = total - hechas;
+  const m = abrirModal('Cerrar la vuelta', `
+    <p>Se revisaron <strong>${hechas} de ${total}</strong> fichas.${faltan ? ` Las ${faltan} que faltan quedan con el último precio cargado y sus casos siguen abiertos.` : ''}</p>
+    <p>Al cerrar, sale el informe por mail a vos y al equipo (tarda unos minutos).</p>
+    <div class="error" id="cv-error"></div>
+    <div class="botones"><button type="button" class="btn sec" data-cerrar>Seguir cargando</button>
+      <button type="button" class="btn" id="cv-ok">Cerrar y enviar informe</button></div>`);
+  $('#cv-ok', m).addEventListener('click', async e => {
+    e.target.disabled = true;
+    try {
+      const x = await rpc('web_relevamiento_cerrar');
+      cerrarModal();
+      aviso(x.informe_en_camino ? 'Vuelta cerrada. El informe sale en unos minutos.' : 'Vuelta cerrada. El informe sale con la próxima corrida (dentro de 2 horas).');
+      state.cache = {};
+      cargarRelevamiento();
+    } catch (err) { console.error(err); e.target.disabled = false; $('#cv-error', m).textContent = err.message || 'No se pudo cerrar.'; }
+  });
 }
 
 // ================= Links e ingresos =================
