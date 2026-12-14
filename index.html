@@ -1441,7 +1441,7 @@ async function abrirCargaFicha(fichaId){
   const pubs = f.publicaciones || [];
   const vendedores = (state.rel.vendedores || []).map(v => `<option value="${esc(v)}">`).join('');
   const filaPub = p => `<tr data-item="${esc(p.item_id)}" data-ant="${num(p.precio) ?? ''}">
-      ${td('Vendedor', `<strong>${esc(p.vendedor)}</strong>${p.caso ? ' <span class="dot rosa" title="Caso abierto"></span>' : ''}
+      ${td('Vendedor', `<strong>${esc(p.vendedor)}</strong>${p.nombre_ml && p.nombre_ml.toLowerCase() !== String(p.vendedor).toLowerCase() ? ` <span class="sub">· en ML: ${esc(p.nombre_ml)}</span>` : ''}${p.caso ? ' <span class="dot rosa" title="Caso abierto"></span>' : ''}
         <div class="sub">${p.link ? `<a href="${esc(p.link)}" target="_blank" rel="noopener noreferrer">${esc(p.item_id)}</a>` : esc(p.item_id)}</div>`, 'cab')}
       ${td('Último precio', `${pesos(p.precio)}<div class="sub">${p.leido_at ? fecha(p.leido_at) : ''}</div>`, 'num')}
       ${td('Precio hoy', `<input type="text" inputmode="decimal" autocomplete="off" class="cp" value="${num(p.precio) === null ? '' : esc(num(p.precio).toLocaleString('es-AR', { maximumFractionDigits:2 }))}"><div class="estado-precio"></div>`, 'num')}
