@@ -534,6 +534,23 @@ function aLas(ts){
 const dias = ts => Math.floor((Date.now() - new Date(ts)) / 86400000);
 function hace(ts){ const d = dias(ts); return d <= 0 ? 'hoy' : d === 1 ? 'hace 1 día' : `hace ${d} días`; }
 function itemDeLink(link){ const m = /MLA-?(\d+)/i.exec(link || ''); return m ? 'MLA' + m[1] : null; }
+// Número de la publicación del vendedor a partir de lo que se pegue en el relevamiento.
+// Acepta el link de la publicación (articulo.mercadolibre.com.ar/MLA-123-...), el número
+// solo, o el link de la ficha cuando trae la publicación elegida (…/p/MLA9?pdp_filters=item_id:MLA123).
+// Devuelve {item} o {error}.
+function publicacionDeLink(texto, ficha){
+  const t = decodeURIComponent(String(texto || '')).trim();
+  if (!t) return { error:'falta' };
+  const porFiltro = /item_id[:=]\s*MLA-?(\d{6,})/i.exec(t);
+  if (porFiltro) return { item:'MLA' + porFiltro[1] };
+  if (/\/up\/MLAU/i.test(t)) return { error:'sin-numero' };
+  if (/\/p\/MLA/i.test(t)) return { error:'ficha' };
+  const m = /MLA-?(\d{6,})/i.exec(t) || /^(\d{6,})$/.exec(t);
+  if (!m) return { error:'falta' };
+  const item = 'MLA' + m[1];
+  if (ficha && item.toUpperCase() === String(ficha).toUpperCase()) return { error:'ficha' };
+  return { item };
+}
 function parsePrecio(s){
   s = String(s || '').replace(/[\s$]/g, '');
   if (!s) return NaN;
@@ -1463,7 +1480,7 @@ async function abrirCargaFicha(fichaId){
   $('#cf-agregar', m).addEventListener('click', () => {
     const tr = document.createElement('tr'); tr.className = 'nuevo'; tr.dataset.ant = '';
     tr.innerHTML = `${td('Vendedor nuevo', `<input type="text" class="nuevo-v nv" list="cf-vendedores" placeholder="Nombre del vendedor" maxlength="80">
-        <input type="text" class="nuevo-v nl" placeholder="Link o número MLA de la publicación" style="margin-top:6px">`, 'cab')}
+        <input type="text" class="nuevo-v nl" placeholder="Link de la publicación del vendedor (no el de la ficha)" style="margin-top:6px">`, 'cab')}
       ${td('Último precio', '<span class="sub">nuevo</span>', 'num')}
       ${td('Precio hoy', '<input type="text" inputmode="decimal" autocomplete="off" class="cp"><div class="estado-precio"></div>', 'num')}
       ${td('', '<button type="button" class="btn sec chico" data-quitar>Quitar</button>', 'ne')}`;
@@ -1485,9 +1502,12 @@ async function abrirCargaFicha(fichaId){
       const vend = $('.nv', tr).value.trim(), link = $('.nl', tr).value.trim(), v = parsePrecio($('.cp', tr).value);
       if (!vend && !link && !$('.cp', tr).value.trim()) continue;
       if (!vend){ err.textContent = 'Falta el nombre de un vendedor nuevo.'; $('.nv', tr).focus(); return; }
-      if (!itemDeLink(link)){ err.textContent = `Falta el link o el número MLA de ${vend}.`; $('.nl', tr).focus(); return; }
+      const pl = publicacionDeLink(link, f.ficha);
+      if (pl.error === 'ficha'){ err.textContent = `Ese es el link de la ficha del producto, no el de la publicación de ${vend}. En Mercado Libre entrá a la publicación de ${vend} (tocando su oferta) y copiá ese link.`; $('.nl', tr).focus(); return; }
+      if (pl.error === 'sin-numero'){ err.textContent = `Ese link no trae el número de la publicación de ${vend}. Abrí su publicación y copiá el número que figura abajo de todo como “Publicación #…”.`; $('.nl', tr).focus(); return; }
+      if (pl.error){ err.textContent = `Falta el link o el número de la publicación de ${vend}.`; $('.nl', tr).focus(); return; }
       if (!(v > 0)){ err.textContent = `Falta el precio de ${vend}.`; $('.cp', tr).focus(); return; }
-      filas.push({ nuevo: true, vendedor: vend, link, precio: v });
+      filas.push({ nuevo: true, vendedor: vend, link: pl.item, precio: v });
     }
     $$('#cf-ok, #cf-ok-sig', m).forEach(b => b.disabled = true);
     try {
